@@ -4,10 +4,13 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Inserts a development user, settings, sample plans, workouts, exercises and
- * challenges the first time the database is created. Challenges are also
- * seeded idempotently on every open, so databases created before the
- * challenges existed still get them.
+ * Inserts a development user, its settings and the sample content from
+ * [SampleFitnessData] the first time the database is created.
+ *
+ * On every open it also backfills: challenges are inserted with
+ * `INSERT OR IGNORE`, and each sample-content table is seeded only while it
+ * is empty, so installs whose database predates the sample content still get
+ * it without overwriting or resurrecting user-made data.
  */
 object DefaultDataSeeder : RoomDatabase.Callback() {
 
@@ -38,6 +41,36 @@ object DefaultDataSeeder : RoomDatabase.Callback() {
             arrayOf<Any?>(DEFAULT_USER_ID)
         )
 
+        seedSampleContent(db)
+    }
+
+    override fun onOpen(db: SupportSQLiteDatabase) {
+        super.onOpen(db)
+        seedSampleContent(db)
+    }
+
+    private fun seedSampleContent(db: SupportSQLiteDatabase) {
+        if (isEmpty(db, "exercises")) {
+            seedExercises(db)
+        }
+        if (isEmpty(db, "plans")) {
+            seedPlans(db)
+        }
+        if (isEmpty(db, "workouts")) {
+            seedWorkouts(db)
+        }
+        if (isEmpty(db, "workout_exercises")) {
+            seedWorkoutExercises(db)
+        }
+        SampleFitnessData.challenges.forEach { challenge -> insertChallenge(db, challenge) }
+    }
+
+    private fun isEmpty(db: SupportSQLiteDatabase, table: String): Boolean =
+        db.query("SELECT COUNT(*) FROM $table").use { cursor ->
+            cursor.moveToFirst() && cursor.getLong(0) == 0L
+        }
+
+    private fun seedExercises(db: SupportSQLiteDatabase) {
         SampleFitnessData.exercises.forEach { exercise ->
             db.execSQL(
                 """
@@ -55,7 +88,9 @@ object DefaultDataSeeder : RoomDatabase.Callback() {
                 )
             )
         }
+    }
 
+    private fun seedPlans(db: SupportSQLiteDatabase) {
         SampleFitnessData.plans.forEach { plan ->
             db.execSQL(
                 """
@@ -72,8 +107,16 @@ object DefaultDataSeeder : RoomDatabase.Callback() {
                 )
             )
         }
+    }
 
+    private fun seedWorkouts(db: SupportSQLiteDatabase) {
+        val existingPlanIds = queryIds(db, "plans")
         SampleFitnessData.workouts.forEach { workout ->
+            // The plan FK only resolves when the referenced plan actually exists.
+            // On installs that already have their own plans the sample plans were
+            // not seeded, so detach the workout (plan_id is nullable, FK is SET_NULL)
+            // instead of violating the constraint.
+            val planId = workout.planId?.takeIf { it in existingPlanIds }
             db.execSQL(
                 """
                 INSERT INTO workouts (
@@ -83,7 +126,7 @@ object DefaultDataSeeder : RoomDatabase.Callback() {
                 """.trimIndent(),
                 arrayOf<Any?>(
                     workout.id,
-                    workout.planId,
+                    planId,
                     workout.title,
                     workout.estimatedDuration,
                     workout.estimatedCalories,
@@ -92,8 +135,26 @@ object DefaultDataSeeder : RoomDatabase.Callback() {
                 )
             )
         }
+    }
 
+    private fun queryIds(db: SupportSQLiteDatabase, table: String): Set<String> =
+        db.query("SELECT id FROM $table").use { cursor ->
+            val ids = mutableSetOf<String>()
+            while (cursor.moveToNext()) {
+                ids.add(cursor.getString(0))
+            }
+            ids
+        }
+
+    private fun seedWorkoutExercises(db: SupportSQLiteDatabase) {
+        val existingWorkoutIds = queryIds(db, "workouts")
+        val existingExerciseIds = queryIds(db, "exercises")
         SampleFitnessData.workoutExercises.forEach { item ->
+            // Skip rows whose parents weren't seeded (defensive against partial
+            // states so the FK cascade targets always exist).
+            if (item.workoutId !in existingWorkoutIds || item.exerciseId !in existingExerciseIds) {
+                return@forEach
+            }
             db.execSQL(
                 """
                 INSERT INTO workout_exercises (
@@ -109,44 +170,22 @@ object DefaultDataSeeder : RoomDatabase.Callback() {
                 )
             )
         }
-
-        SampleFitnessData.challenges.forEach { challenge ->
-            db.execSQL(
-                """
-                INSERT INTO challenges (
-                    id, title, description, reward_xp, target_value
-                ) VALUES (?, ?, ?, ?, ?)
-                """.trimIndent(),
-                arrayOf<Any?>(
-                    challenge.id,
-                    challenge.title,
-                    challenge.description,
-                    challenge.rewardXp,
-                    challenge.targetValue
-                )
-            )
-        }
     }
 
-    override fun onOpen(db: SupportSQLiteDatabase) {
-        super.onOpen(db)
-        // Idempotent: installs whose database predates the challenges still
-        // get the seeded rows on the next open.
-        SampleFitnessData.challenges.forEach { challenge ->
-            db.execSQL(
-                """
-                INSERT OR IGNORE INTO challenges (
-                    id, title, description, reward_xp, target_value
-                ) VALUES (?, ?, ?, ?, ?)
-                """.trimIndent(),
-                arrayOf<Any?>(
-                    challenge.id,
-                    challenge.title,
-                    challenge.description,
-                    challenge.rewardXp,
-                    challenge.targetValue
-                )
+    private fun insertChallenge(db: SupportSQLiteDatabase, challenge: com.example.fitnesshub.data.local.entity.Challenge) {
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO challenges (
+                id, title, description, reward_xp, target_value
+            ) VALUES (?, ?, ?, ?, ?)
+            """.trimIndent(),
+            arrayOf<Any?>(
+                challenge.id,
+                challenge.title,
+                challenge.description,
+                challenge.rewardXp,
+                challenge.targetValue
             )
-        }
+        )
     }
 }
