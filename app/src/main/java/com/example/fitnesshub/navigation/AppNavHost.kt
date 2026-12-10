@@ -21,7 +21,6 @@ import com.example.fitnesshub.ui.plans.PlansRoutes
 import com.example.fitnesshub.ui.plans.plansGraph
 import com.example.fitnesshub.ui.progress.ProgressRoutes
 import com.example.fitnesshub.ui.progress.progressGraph
-import com.example.fitnesshub.ui.profile.ProfileRoutes
 import com.example.fitnesshub.ui.training.TrainingRoutes
 import com.example.fitnesshub.ui.training.trainingGraph
 
@@ -29,16 +28,16 @@ import com.example.fitnesshub.ui.training.trainingGraph
 fun AppNavHost(navController: NavHostController) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val showBottomBar = currentDestination?.route != ProfileRoutes.Settings
 
     Scaffold(
+        // The bottom bar is visible on every screen, including Settings and
+        // Personal data; the active tab is highlighted via the destination
+        // hierarchy (see AppBottomBar).
         bottomBar = {
-            if (showBottomBar) {
-                AppBottomBar(
-                    currentDestination = currentDestination,
-                    onItemSelected = navController::navigateToTopLevel
-                )
-            }
+            AppBottomBar(
+                currentDestination = currentDestination,
+                onItemSelected = navController::navigateToTopLevel
+            )
         }
     ) { innerPadding ->
         NavHost(
