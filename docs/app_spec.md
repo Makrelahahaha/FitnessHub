@@ -39,7 +39,7 @@ R9 and R10 are not in the original mockups. They need **[NEW]** UI, which sectio
 | Navigation | `androidx.navigation:navigation-compose` (single Activity) |
 | Architecture | MVVM: `ViewModel` + `StateFlow` + Repository |
 | DB | Room (use KSP, not kapt) |
-| DI | No DI framework: manual wiring. Each ViewModel has a `viewModelFactory` companion `factory(context)` that builds the Room singleton (`FitnessHubDatabase.getInstance(context)`), its DAO and its repository. No `Application` subclass. |
+| DI | No DI framework: `FitnessHubApplication` creates an `AppContainer` (lazy service locator) exposing the repositories; ViewModels get them via companion `factory(...)` methods (see section 3). |
 | Images | Coil (`coil-compose`) for bundled and file images |
 | Video | Media3 ExoPlayer (`androidx.media3:media3-exoplayer`, `media3-ui`) hosted in `AndroidView` |
 | Audio | `MediaPlayer` (or Media3 for audio too) |
@@ -74,8 +74,11 @@ Use Material Icons for all icons (see the mockups: waving hand, person, star, li
 ```
 com.example.fitnesshub/
 ├── MainActivity.kt               // enableEdgeToEdge + setContent { FitnessHubTheme { AppNavHost } }
+├── FitnessHubApplication.kt      // Application: creates the AppContainer (android:name in the manifest)
+├── AppContainer.kt               // service locator + repository classes (User, Water, Calorie, Plan, Training)
 ├── data/
-│   ├── local/                    // FitnessHubDatabase (Room singleton), DefaultDataSeeder, DefaultUser, Converters
+│   ├── local/                    // FitnessHubDatabase (Room singleton), DefaultDataSeeder, SampleFitnessData,
+│   │                             // DefaultUser, Converters
 │   │   ├── dao/                  // one DAO per table: UserDao, UserSettingsDao, PlanDao, ExerciseDao,
 │   │   │                         // WorkoutDao, ScheduledWorkoutDao, WorkoutHistoryDao, CalorieLogDao,
 │   │   │                         // WaterLogDao, DailyStatsDao, ChallengeDao
@@ -83,7 +86,7 @@ com.example.fitnesshub/
 │   │   └── relation/             // query result classes: UserWithSettings, PlanWithWorkouts,
 │   │                             // WorkoutWithExercises, ScheduledWorkoutWithWorkout, ChallengeWithProgress
 │   ├── model/                    // enums: BodyPart, Equipment, WorkoutType
-│   └── repository/               // UserSettingsRepository (more as features land)
+│   └── repository/               // UserSettingsRepository (the other repositories live in AppContainer.kt)
 ├── navigation/                   // TopLevelDestination.kt, AppNavHost.kt, AppBottomBar.kt
 └── ui/
     ├── theme/                    // Color.kt, Theme.kt, Type.kt
@@ -93,7 +96,7 @@ com.example.fitnesshub/
          plus XxxViewModel.kt / XxxUiState.kt where the screen has state)
 ```
 
-**Dependency injection (as implemented):** there is no DI framework and no `Application` subclass. `FitnessHubDatabase.getInstance(context)` is a lazy singleton. ViewModels that need data expose a `viewModelFactory` companion `factory(context)` which wires DAO → repository → ViewModel (see `SettingsViewModel.factory`); screens obtain it with `viewModel(factory = ...)`. Screens without state use placeholder composables and no ViewModel.
+**Dependency injection (as implemented):** there is no DI framework. `FitnessHubApplication` (declared via `android:name` in the manifest) creates `AppContainer`, a lazy service locator that exposes the repositories: `userRepository`, `userSettingsRepository`, `waterRepository`, `calorieRepository`, `planRepository`, `trainingRepository`. Each is bound to `DefaultUser.ID` and wraps DAOs. The repository classes are defined in `AppContainer.kt` (except `UserSettingsRepository`, which lives in `data/repository/`). Navigation code fetches the container with `(context.applicationContext as FitnessHubApplication).container` and passes repositories into each ViewModel's companion `factory(...)`; screens obtain ViewModels with `viewModel(factory = ...)`. `FitnessHubDatabase.getInstance(context)` remains the lazy singleton underneath all of this. The older pattern — a factory that wires DAO → repository directly from the context (see `SettingsViewModel.factory`) — still works and coexists with the container.
 
 **MVVM rules (to satisfy R2):**
 
@@ -104,7 +107,7 @@ com.example.fitnesshub/
 - Repositories wrap DAOs and expose `Flow` for reads and `suspend` functions for writes.
 - Business rules (XP, streaks, challenge progress) live in `domain/` and are called from repositories or ViewModels, never from the UI.
 
-**Single-user app.** There is no login. On first database creation `DefaultDataSeeder` (a Room `Callback`) inserts one `User` named "Athlete" plus its `user_settings` row (see section 7). The user id is the constant `DefaultUser.ID` (`"00000000-0000-0000-0000-000000000001"`), and every query uses that id.
+**Single-user app.** There is no login. On first database creation `DefaultDataSeeder` (a Room `Callback`) inserts one `User` named "Athlete", its `user_settings` row, and sample fitness content (exercises, plans, workouts — see section 7). The user id is the constant `DefaultUser.ID` (`"00000000-0000-0000-0000-000000000001"`), and every query uses that id.
 
 ---
 
@@ -122,7 +125,7 @@ Bottom navigation has **5 tabs**, in this order and with these labels:
 
 The bottom bar is visible on **every screen** of the app, including all secondary screens (Settings, Personal data, Water Tracker, and so on). The active tab is highlighted via the destination **hierarchy**, so a child screen keeps its parent tab highlighted: Settings and Personal data highlight **Hello!** (home graph), Training Calendar / Exercise Library / Workout Details highlight **Training**, Water Tracker highlights **Calories**, Challenges & Achievements highlights **Progress** (see `AppBottomBar`). Tapping the already-active tab pops back to that tab's start destination.
 
-Implemented routes (all are live navigation graphs; screens are placeholders until their feature is built):
+Implemented routes (all are live navigation graphs). Every screen is implemented and backed by Room data, except **Progress** and **Challenges & Achievements**, which are still placeholders. See the status table at the top of section 6:
 
 | Graph (tab route) | Routes | Reached from |
 |---|---|---|
@@ -320,7 +323,28 @@ The earlier spec proposed `Achievement`/`UserAchievement` (Challenges screen bad
 
 ## 6. Screen Specifications
 
-Each section lists what the screen shows (matching the mockup), the data source, and the actions. The app is **English-only for now**: UI text stays in English exactly as in the mockups, and there is no second translation. Sections describing screens that are not built yet are the target design; every route and screen listed in section 4 currently exists as a placeholder except Settings.
+Each section lists what the screen shows (matching the mockup), the data source, and the actions. The app is **English-only for now**: UI text stays in English exactly as in the mockups, and there is no second translation. Sections describing screens that are not built yet are the target design.
+
+**Implementation status (current):**
+
+| § | Screen | Status | What is implemented |
+|---|---|---|---|
+| 6.1 | Home | ✅ implemented | Greeting with the user's name, streak/XP line, Today's Calories and Today's Water cards (today's Room totals vs goals), header shortcuts |
+| 6.2 | Training | ✅ implemented | Plans and workouts list from Room, shortcuts to Calendar, Library and Details |
+| 6.3 | Training Calendar | ✅ implemented | Scheduled-workouts list plus a workout picker: schedule, update status, delete (simpler than the mockup's month grid) |
+| 6.4 | Exercise Library | ✅ implemented | Search, body-part and equipment filters, add exercise |
+| 6.5 | Workout Details | ✅ implemented | Workout with its exercises, schedule it, mark completed (writes `workout_history`, +50 XP) |
+| 6.6 | Workout Session | ❌ not built | — |
+| 6.7 | Plans | ✅ implemented | Plan list, type filter, create and delete plans |
+| 6.8 | Calories | ✅ implemented | Today's total vs goal, macro breakdown, quick-add from meal presets or a custom form, delete logs |
+| 6.9 | Add Food → Food Added | ❌ not built | Superseded by the presets/custom form on the Calories screen |
+| 6.10 | Water Tracker | ✅ implemented | Add (quick 150/250/500 ml buttons or custom amount) and delete water logs, unit-aware display (metric ml / imperial fl oz) |
+| 6.11 | Progress | ⬜ placeholder | Only the "Challenges & Achievements" button |
+| 6.12 | Challenges & Achievements | ⬜ placeholder | — |
+| 6.13 | Settings | ✅ implemented | Every row persists to Room (see the section) |
+| 6.14 | Personal Data | ✅ implemented | Edit name, weight, height and calorie/water goals, unit-aware fields |
+
+Where an implemented screen deviates from the mockup (calendar without the month grid, calories without a separate Add Food screen, Home without a steps card), the section text below remains the target design.
 
 ### 6.1 Home, "Hello!" (route `home`)
 
@@ -518,69 +542,33 @@ Implemented — the only screen fully wired to Room. Back-arrow header labeled "
 
 ## 7. Seed Data (as implemented)
 
-`DefaultDataSeeder` (a Room `Callback` on database creation) inserts **only the placeholder user and its settings** — enough for every user-owned row to have a valid `users.id`:
+`DefaultDataSeeder` (a Room `Callback` on database creation) inserts the placeholder user, its settings, and the sample content from `SampleFitnessData`:
 
 **`users`:** id = `DefaultUser.ID`, name "Athlete", weight NULL, height NULL, dailyCalorieGoal 2000, dailyWaterGoal 2500, streakDays 0, totalXp 0, createdAt = now.
 
 **`user_settings`:** language `en`, font_size `medium`, units_system `metric`, training_reminders true, water_reminders true.
 
-Everything else (exercises, plans, workouts, scheduled workouts, logs, daily stats, challenges) is **not seeded yet** — the corresponding screens are placeholders. The tables below are the target design for when those features are built.
+**`exercises` (9):** Barbell Back Squat (LEGS, BARBELL, 4×8), Dumbbell Bench Press (UPPER_BODY, DUMBBELL, 3×10), One-Arm Dumbbell Row (UPPER_BODY, DUMBBELL, 3×10), Barbell Overhead Press (UPPER_BODY, BARBELL, 3×8), Dumbbell Romanian Deadlift (LEGS, DUMBBELL, 3×12), Standard Push-Up (UPPER_BODY, BODYWEIGHT, 3×15), Forearm Plank (CORE, BODYWEIGHT, 3×45), Bodyweight Burpee (FULL_BODY, BODYWEIGHT, 4×12), Cat-Cow & Thoracic Flow (CORE, NONE, 2×10).
+
+**`plans` (3):** Full Body Foundation (STRENGTH, 6 weeks, 3x/week), Metabolic Conditioning (HIIT, 4 weeks, 3x/week), Core & Mobility Reset (YOGA, 4 weeks, 2-3x/week).
+
+**`workouts` (4):** Full Body A — Squat & Push (45 min, 340 kcal), Full Body B — Hinge & Pull (45 min, 320 kcal), HIIT Intervals (25 min, 290 kcal), Mobility & Core Flow (20 min, 120 kcal) — each with warm-up and cool-down descriptions.
+
+**`workout_exercises` (9):** the exercise links for the four workouts above, e.g. Full Body A = Squat 4×8 (90 s rest), Bench Press 3×10 (75 s), Plank 3×45 (45 s).
+
+**Not seeded:** `scheduled_workouts`, `workout_history`, `calorie_logs`, `water_logs`, `daily_stats`, `challenges`, `user_challenges` — they start empty and fill as the app is used (scheduling from the calendar, completing workouts, logging meals and water).
 
 ### Planned seed data (target, not implemented)
 
-Make the app look like the mockups once the screens are real.
+**User enrichment:** the seeded "Athlete" row gets weight 72, height 178, streakDays 3 — matching the mockup profile.
 
-**User:** the seeded "Athlete" row (above) gets enriched — weight 72, height 178, streakDays 3 — when profile features land.
+**Mockup-matching content:** the seeded sample content differs from the mockup screenshots (different plan and workout names, different sets/reps). To make the app look exactly like the mockups, adjust `SampleFitnessData`: add the mockup plans (Core Foundation, Full Body Strength, Cardio Starter, Morning Yoga Flow, HIIT Basics), the mockup exercises including timed (Plank 3×30 s) and per-side (Dumbbell row) values, and the "Full Body Strength" routine (Squat 3×12, Push-up 3×10, Dumbbell row 3×12/side, Glute bridge 3×15, Dead bug 3×12, Plank 3×30 s — warm-up 5 min, cool-down 3 min).
 
-**Exercises** (all sets/reps are from the mockups):
+**Scheduled workouts:** a few around today (for example a workout today at 18:00, rest tomorrow, Core Blast the next day at 18:00, Morning Yoga Flow the day after at 08:00) so the calendar and Home look populated. Generate them relative to the current date.
 
-| Exercise | Body part | Equipment | Default | Notes |
-|---|---|---|---|---|
-| Plank | CORE | BODYWEIGHT | 3 × 30 s | timed |
-| Dead bug | CORE | BODYWEIGHT | 3 × 12 | |
-| Squat | LEGS | BODYWEIGHT | 3 × 12 | |
-| Push-up | UPPER_BODY | BODYWEIGHT | 3 × 10 | |
-| Glute bridge | LEGS | BODYWEIGHT | 3 × 15 | |
-| Dumbbell row | UPPER_BODY | DUMBBELL | 3 × 12 | per side |
+**Logs and stats:** calorie logs (e.g. Avocado Toast 420 kcal, Chicken Salad 350 kcal, reaching ~1,240 kcal), water logs (500 + 250 + 500 + 250 ml = 1,500 ml), and daily stats with steps for the last 7 days (varied values) so the weekly chart is not empty. The Calories screen's meal presets already provide quick ways to create calorie logs without seeding.
 
-Add about 6 more so HIIT and yoga have content (for example Burpees, Jumping jacks, Mountain climbers, High knees, Downward dog, Warrior pose, Cat-cow). The Exercise Library mockup shows "6 movements", but there is no problem having more.
-
-**Plans:**
-
-| Plan | Type | Weeks | Days/week |
-|---|---|---|---|
-| Core Foundation | STRENGTH | 4 | 3 |
-| Full Body Strength | STRENGTH | 6 | 3 |
-| Cardio Starter | CARDIO | 4 | 4 |
-| Morning Yoga Flow | YOGA | 4 | 3 |
-| HIIT Basics | HIIT | 4 | 3 |
-
-**Workouts:**
-
-| Workout | Plan | Duration | Calories | Exercises |
-|---|---|---|---|---|
-| Full Body Strength | Full Body Strength | 45 min | about 300 | see below |
-| Core Blast | Core Foundation | 15 min | 120 | Plank, Dead bug, plus 2 to 3 core moves |
-| Morning Yoga Flow | Morning Yoga Flow | 20 min | about 80 | 4 yoga exercises |
-| Quick HIIT Session | HIIT Basics | 15 min | about 150 | 6 exercises |
-| A cardio session | Cardio Starter | 30 min | about 250 | 4 to 5 exercises |
-
-**Full Body Strength routine** (from the Workout Details mockup):
-
-| # | Exercise | Sets × reps | Rest |
-|---|---|---|---|
-| 1 | Squat | 3 × 12 | 60 s |
-| 2 | Push-up | 3 × 10 | 60 s |
-| 3 | Dumbbell row | 3 × 12 / side | 60 s |
-| 4 | Glute bridge | 3 × 15 | 45 s |
-| 5 | Dead bug | 3 × 12 | 30 s |
-| 6 | Plank | 3 × 30 s | 30 s |
-
-Warm-up: 5 minutes, "March in place, arm circles and easy squats." Cool-down: 3 minutes. Equipment text: "A pair of dumbbells, a mat and space to move."
-
-**Scheduled workouts:** a few around today (for example a workout today at 18:00, rest tomorrow, Core Blast on the next day at 18:00, Morning Yoga Flow the day after at 08:00) so the calendar and Home look populated. Generate them relative to the current date.
-
-**Challenges and achievements:** see 6.12. **Calorie logs:** Avocado Toast 420 kcal, Chicken Salad 350 kcal, plus a few more to reach 1,240 kcal. **Water logs:** 500 + 250 + 500 + 250 ml = 1,500 ml, as in the mockup. **Daily stats:** steps for the last 7 days (varied values, the mockup peaks on Friday) so the weekly chart is not empty.
+**Challenges and achievements:** see 6.12.
 
 ---
 
