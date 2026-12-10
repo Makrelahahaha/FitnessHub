@@ -1,5 +1,9 @@
 package com.example.fitnesshub.ui.home
 
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -19,7 +23,14 @@ fun NavGraphBuilder.homeGraph(navController: NavHostController) {
         startDestination = HomeRoutes.Main
     ) {
         composable(HomeRoutes.Main) {
+            val context = LocalContext.current
+            val viewModel: HomeViewModel = viewModel(
+                factory = HomeViewModel.factory(context.applicationContext)
+            )
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
             HomeScreen(
+                uiState = uiState,
                 onNavigateToPersonalData = {
                     navController.navigate(ProfileRoutes.PersonalData)
                 },

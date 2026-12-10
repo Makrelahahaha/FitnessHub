@@ -4,8 +4,8 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Inserts a development user and its settings the first time the database is created.
- * Every user-owned row (logs, history, scheduled workouts) needs a valid users.id.
+ * Inserts a development user, settings, sample plans, workouts, and exercises
+ * the first time the database is created.
  */
 object DefaultDataSeeder : RoomDatabase.Callback() {
 
@@ -35,5 +35,77 @@ object DefaultDataSeeder : RoomDatabase.Callback() {
             """.trimIndent(),
             arrayOf<Any?>(DEFAULT_USER_ID)
         )
+
+        SampleFitnessData.exercises.forEach { exercise ->
+            db.execSQL(
+                """
+                INSERT INTO exercises (
+                    id, name, body_part, equipment, default_sets, default_reps
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any?>(
+                    exercise.id,
+                    exercise.name,
+                    exercise.bodyPart.name,
+                    exercise.equipment.name,
+                    exercise.defaultSets,
+                    exercise.defaultReps
+                )
+            )
+        }
+
+        SampleFitnessData.plans.forEach { plan ->
+            db.execSQL(
+                """
+                INSERT INTO plans (
+                    id, title, type, duration_weeks, frequency
+                ) VALUES (?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any?>(
+                    plan.id,
+                    plan.title,
+                    plan.type.name,
+                    plan.durationWeeks,
+                    plan.frequency
+                )
+            )
+        }
+
+        SampleFitnessData.workouts.forEach { workout ->
+            db.execSQL(
+                """
+                INSERT INTO workouts (
+                    id, plan_id, title, estimated_duration, estimated_calories,
+                    warmup_description, cooldown_description
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any?>(
+                    workout.id,
+                    workout.planId,
+                    workout.title,
+                    workout.estimatedDuration,
+                    workout.estimatedCalories,
+                    workout.warmupDescription,
+                    workout.cooldownDescription
+                )
+            )
+        }
+
+        SampleFitnessData.workoutExercises.forEach { item ->
+            db.execSQL(
+                """
+                INSERT INTO workout_exercises (
+                    workout_id, exercise_id, sets, reps, rest_time_seconds
+                ) VALUES (?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any?>(
+                    item.workoutId,
+                    item.exerciseId,
+                    item.sets,
+                    item.reps,
+                    item.restTimeSeconds
+                )
+            )
+        }
     }
 }
