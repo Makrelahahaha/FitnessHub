@@ -26,7 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.fitnesshub.ui.components.PillButton
 import com.example.fitnesshub.ui.theme.AppOutline
 import com.example.fitnesshub.ui.theme.NavBarIndicator
 import com.example.fitnesshub.ui.theme.NavBarSelectedContent
@@ -86,12 +87,12 @@ fun ProgressScreen(
                 )
             }
 
-            OutlinedButton(
+            // Same capsule CTA as the Home card actions.
+            PillButton(
+                text = "Challenges & Achievements",
                 onClick = onNavigateToChallenges,
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Challenges & Achievements")
-            }
+            )
 
             // Summary card: streak, today's intake and the XP earned today.
             // (The mockup's "{steps} steps today" line waits for the step

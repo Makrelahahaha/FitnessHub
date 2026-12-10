@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.fitnesshub.ui.components.PillButton
 import com.example.fitnesshub.ui.theme.NavBarIndicator
 import com.example.fitnesshub.ui.theme.NavBarSelectedContent
 import kotlin.math.roundToInt
@@ -376,22 +377,5 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
                 fontWeight = FontWeight.Bold
             )
         }
-    }
-}
-
-@Composable
-private fun PillButton(text: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        color = NavBarIndicator,
-        shape = RoundedCornerShape(percent = 50)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = NavBarSelectedContent,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-        )
     }
 }
