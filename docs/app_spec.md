@@ -329,7 +329,7 @@ Each section lists what the screen shows (matching the mockup), the data source,
 
 | § | Screen | Status | What is implemented |
 |---|---|---|---|
-| 6.1 | Home | ✅ implemented | Greeting with the user's name, streak/XP line, Today's Calories and Today's Water cards (today's Room totals vs goals), header shortcuts |
+| 6.1 | Home | ✅ implemented | Mockup layout: header shortcuts (Personal data / Settings), greeting + streak subtitle, two stat cards (CALORIES and WATER — the STEPS card waits for the step counter), Water Tracker and Training Calendar cards with pill buttons, Today's Focus workout card, Recent Activity rows, Challenges & Achievements card |
 | 6.2 | Training | ✅ implemented | Plans and workouts list from Room, shortcuts to Calendar, Library and Details |
 | 6.3 | Training Calendar | ✅ implemented | Scheduled-workouts list plus a workout picker: schedule, update status, delete (simpler than the mockup's month grid) |
 | 6.4 | Exercise Library | ✅ implemented | Search, body-part and equipment filters, add exercise |
@@ -344,7 +344,7 @@ Each section lists what the screen shows (matching the mockup), the data source,
 | 6.13 | Settings | ✅ implemented | Every row persists to Room (see the section) |
 | 6.14 | Personal Data | ✅ implemented | Edit name, weight, height and calorie/water goals, unit-aware fields |
 
-Where an implemented screen deviates from the mockup (calendar without the month grid, calories without a separate Add Food screen, Home without a steps card), the section text below remains the target design.
+Where an implemented screen deviates from the mockup (calendar without the month grid, calories without a separate Add Food screen, Home's first stat card showing water instead of steps), the section text below remains the target design.
 
 ### 6.1 Home, "Hello!" (route `home`)
 
@@ -363,6 +363,8 @@ Where an implemented screen deviates from the mockup (calendar without the month
 
 - Today's workout is the first `scheduled_workout` for today with status PLANNED. If there is none, fall back to a recommended workout.
 - The CALORIES card on Home equals the sum of today's `calorie_logs.calories`, which matches 1,240 consumed on the Calories screen. **[DECISION]**
+
+**As implemented:** all eight sections of the mockup layout are present. The STEPS stat card shows today's water total instead (the step sensor is not implemented, section 8), and the workout thumbnail is a stand-in icon until the media features (section 9) land. Recent Activity merges `workout_history` rows (title, relative time, "+N XP") with the water logs that earned the first-log-of-the-day +50 XP bonus, newest first, top 3. "Log Water" opens `calories/water-tracker`, "View Schedule" opens `training/calendar`, "Start Workout" opens the workout details screen, and "View" opens `progress/challenges`.
 
 **ViewModel:** `HomeViewModel` combines flows (user, daily stats, today's water total, today's calories, today's workout, recent events).
 

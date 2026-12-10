@@ -9,9 +9,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.navigation
 import com.example.fitnesshub.navigation.TopLevelDestination
+import com.example.fitnesshub.ui.calories.CaloriesRoutes
 import com.example.fitnesshub.ui.profile.PersonalDataScreen
 import com.example.fitnesshub.ui.profile.ProfileRoutes
 import com.example.fitnesshub.ui.profile.SettingsScreen
+import com.example.fitnesshub.ui.progress.ProgressRoutes
+import com.example.fitnesshub.ui.training.TrainingRoutes
 
 object HomeRoutes {
     const val Main = "home/main"
@@ -36,6 +39,18 @@ fun NavGraphBuilder.homeGraph(navController: NavHostController) {
                 },
                 onNavigateToSettings = {
                     navController.navigate(ProfileRoutes.Settings)
+                },
+                onNavigateToWaterTracker = {
+                    navController.navigate(CaloriesRoutes.WaterTracker)
+                },
+                onNavigateToCalendar = {
+                    navController.navigate(TrainingRoutes.Calendar)
+                },
+                onNavigateToChallenges = {
+                    navController.navigate(ProgressRoutes.Challenges)
+                },
+                onStartWorkout = { workoutId ->
+                    navController.navigate(TrainingRoutes.details(workoutId))
                 }
             )
         }

@@ -208,6 +208,8 @@ class WaterRepository(
     fun observeRange(start: Long, end: Long): Flow<List<WaterLog>> =
         dao.observeForRange(userId, start, end)
 
+    fun observeAll(): Flow<List<WaterLog>> = dao.observeAll(userId)
+
     fun observeTotalAmount(start: Long, end: Long): Flow<Int> =
         dao.observeAmountForRange(userId, start, end)
 
