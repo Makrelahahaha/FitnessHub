@@ -125,7 +125,7 @@ Bottom navigation has **5 tabs**, in this order and with these labels:
 
 The bottom bar is visible on **every screen** of the app, including all secondary screens (Settings, Personal data, Water Tracker, and so on). The active tab is highlighted via the destination **hierarchy**, so a child screen keeps its parent tab highlighted: Settings and Personal data highlight **Hello!** (home graph), Training Calendar / Exercise Library / Workout Details highlight **Training**, Water Tracker highlights **Calories**, Challenges & Achievements highlights **Progress** (see `AppBottomBar`). Tapping the already-active tab pops back to that tab's start destination.
 
-Implemented routes (all are live navigation graphs). Every screen is implemented and backed by Room data, except **Progress** and **Challenges & Achievements**, which are still placeholders. See the status table at the top of section 6:
+Implemented routes (all are live navigation graphs). Every screen is implemented and backed by Room data, except **Workout Session** and **Add Food → Food Added**, which are not built. See the status table at the top of section 6:
 
 | Graph (tab route) | Routes | Reached from |
 |---|---|---|
@@ -333,14 +333,14 @@ Each section lists what the screen shows (matching the mockup), the data source,
 | 6.2 | Training | ✅ implemented | Plans and workouts list from Room, shortcuts to Calendar, Library and Details |
 | 6.3 | Training Calendar | ✅ implemented | Scheduled-workouts list plus a workout picker: schedule, update status, delete (simpler than the mockup's month grid) |
 | 6.4 | Exercise Library | ✅ implemented | Search, body-part and equipment filters, add exercise |
-| 6.5 | Workout Details | ✅ implemented | Workout with its exercises, schedule it, mark completed (writes `workout_history`, +50 XP) |
+| 6.5 | Workout Details | ✅ implemented | Workout with its exercises, schedule it, mark completed (writes `workout_history`, XP = minutes × 8) |
 | 6.6 | Workout Session | ❌ not built | — |
 | 6.7 | Plans | ✅ implemented | Plan list, type filter, create and delete plans |
 | 6.8 | Calories | ✅ implemented | Today's total vs goal, macro breakdown, quick-add from meal presets or a custom form, delete logs |
 | 6.9 | Add Food → Food Added | ❌ not built | Superseded by the presets/custom form on the Calories screen |
 | 6.10 | Water Tracker | ✅ implemented | Add (quick 150/250/500 ml buttons or custom amount) and delete water logs, unit-aware display (metric ml / imperial fl oz) |
-| 6.11 | Progress | ⬜ placeholder | Only the "Challenges & Achievements" button |
-| 6.12 | Challenges & Achievements | ⬜ placeholder | — |
+| 6.11 | Progress | ✅ implemented | Streak subtitle, summary card (streak, today's calories/water, XP-today chip), weekly calories chart (steps chart waits for the step counter), workout history, Challenges button. Progress Photos section skipped (media not implemented) |
+| 6.12 | Challenges & Achievements | ✅ implemented | Seeded challenges with live progress and XP chips; achievements grid computed on the fly from workout count, streak, XP and daily water |
 | 6.13 | Settings | ✅ implemented | Every row persists to Room (see the section) |
 | 6.14 | Personal Data | ✅ implemented | Edit name, weight, height and calorie/water goals, unit-aware fields |
 
@@ -484,6 +484,8 @@ Keep the screen on during the session (`FLAG_KEEP_SCREEN_ON`).
 - **Workout History:** list of completed sessions, newest first, with icon, title, "{min} min • {kcal} kcal" and "+N XP".
 - **[NEW] Progress Photos** section at the bottom: a horizontal row of the latest photo thumbnails and a "See all" link that opens `media_gallery`, plus an "Add photo" button (R9, see 9.5).
 
+**As implemented:** the summary card shows today's calories and water instead of "{steps} steps today" (the step counter is not implemented); the XP chip shows the XP earned today (workout XP plus the first-water-log bonus). The Weekly Progress card charts **calories consumed per day** (Mon–Sun, 7 bars, grow animation) against the user's daily calorie goal, with the goal progress bar — the steps chart and the 10,000-step goal wait for the step counter (section 8). Workout History is fully implemented (title, "{min} min • {kcal} kcal", "+N XP", newest first). The Progress Photos section is skipped because the media features (section 9) are not implemented.
+
 ### 6.12 Challenges & Achievements (route `progress/challenges`)
 
 - Back arrow "Back to Home". Title "Challenges & Achievements", subtitle "Keep your {n}-day streak going, {name}!"
@@ -491,19 +493,18 @@ Keep the screen on during the session (`FLAG_KEEP_SCREEN_ON`).
 - **Achievements** ("{x} of {y} earned"): 2-column grid. Each card has an icon, an "Earned" or "Locked" tag, a title and a description. Locked cards use a lock icon.
 - The bottom bar is shown with **Progress** highlighted, because Challenges & Achievements (`progress/challenges`) is a child of the Progress tab.
 
-**Seed data (planned, not yet seeded):**
+**Seed data (implemented — see section 7):**
 
 | Challenge | Metric | Target | Reward | Reset |
 |---|---|---|---|---|
-| Step it up | STEPS | 10,000 | +100 XP | DAILY |
-| Keep the streak | STREAK_DAYS | 7 | +250 XP | NONE |
+| First workout | WORKOUTS | 1 | +50 XP | — |
+| Five workouts | WORKOUTS | 5 | +150 XP | — |
+| Keep the streak | STREAK_DAYS | 7 | +250 XP | — |
+| Hydration hero | WATER_ML | 2,500 | +75 XP | — |
 
-| Achievement | Condition |
-|---|---|
-| First workout | Complete 1 workout |
-| Week warrior | Stay active for 7 days in a row |
+**Achievements (computed on the fly, no tables):** First workout (≥1 workout), On a roll (≥5 workouts), Week warrior (streak ≥7), Hydration hero (≥2,500 ml in a day), Century club (≥500 total XP). The 2-column grid shows Earned/Locked cards.
 
-Add 2 or 3 more of each to fill the screen (for example "Hydration hero": reach the water goal; "Outdoor explorer": complete a tracked outdoor session).
+**As implemented:** the `challenges` table has no metric column, so each seeded challenge id is mapped to its metric in `domain/ChallengeCatalog.kt`. Progress is synced by `ProgressService` after every activity and at app start; `rewardXp` is awarded once, when the target is first reached (tracked via `user_challenges.isCompleted`). Only lifetime-metric challenges are seeded: DAILY challenges are deferred because `user_challenges` has no reset tracking (no `ActivityEvent` table exists either). The "Step it up" and "Outdoor explorer" challenges wait for the step counter and the outdoor tracker (sections 8 and 9.6).
 
 ### 6.13 Settings (route `profile/settings`)
 
@@ -556,7 +557,9 @@ Implemented — the only screen fully wired to Room. Back-arrow header labeled "
 
 **`workout_exercises` (9):** the exercise links for the four workouts above, e.g. Full Body A = Squat 4×8 (90 s rest), Bench Press 3×10 (75 s), Plank 3×45 (45 s).
 
-**Not seeded:** `scheduled_workouts`, `workout_history`, `calorie_logs`, `water_logs`, `daily_stats`, `challenges`, `user_challenges` — they start empty and fill as the app is used (scheduling from the calendar, completing workouts, logging meals and water).
+**`challenges` (4):** First workout (+50 XP, target 1), Five workouts (+150 XP, target 5), Keep the streak (+250 XP, target 7), Hydration hero (+75 XP, target 2,500 ml) — see 6.12. They are seeded on database creation and also re-seeded idempotently (`INSERT OR IGNORE`) on every open, so databases created before the challenges existed still get them.
+
+**Not seeded:** `scheduled_workouts`, `workout_history`, `calorie_logs`, `water_logs`, `daily_stats`, `user_challenges` — they start empty and fill as the app is used (scheduling from the calendar, completing workouts, logging meals and water).
 
 ### Planned seed data (target, not implemented)
 
@@ -587,6 +590,8 @@ All of these are **[DECISION]** unless the mockup or doc states them. They are s
 | **Macro kcal display** | carbs × 4, protein × 4, fat × 9 |
 | **Calorie percent** | `consumed / dailyCalorieGoal`, capped at 100% for the ring |
 | **Water percent** | `consumed / dailyWaterGoal`, capped at 100% for the ring |
+
+**As implemented:** the rules live in `domain/` — `ActivityRules` (workout XP = minutes × 8, first-water-log +50 XP, workout calorie scaling), `StreakCalculator` (pure function over active-day indices), `DayCalculator` (Calendar-based local-day helpers; `java.time` is unavailable on minSdk 24 without desugaring), `ChallengeCatalog` (challenge id → metric mapping) and `DailyTotals`. `ProgressService` applies them: `TrainingRepository.completeWorkout` awards workout XP and scales burned calories with the actual duration; `WaterRepository.addWater` awards +50 XP on the first log of the day and refreshes on every log and delete; `FitnessHubApplication` refreshes streak and challenges once at app start. XP is added through the atomic `UserDao.addXp` increment query. **Deviations:** active days currently count completed workouts and water logs only — the 5,000-step condition waits for the step counter; challenge rewards are awarded once via `user_challenges.isCompleted` with no `ActivityEvent` insert (the table does not exist); DAILY challenges and `DailyResetWorker` are deferred for the same reason; the `ChallengeMetric` enum is mapped in code (`ChallengeCatalog`) because the `challenges` table has no metric column.
 
 **Steps:** read `Sensor.TYPE_STEP_COUNTER` (needs the `ACTIVITY_RECOGNITION` runtime permission on Android 10+). The sensor returns steps since boot, so store a daily baseline (in `DataStore` or `DailyStats`) and compute `today = current − baseline`. If the device has no step sensor (including most emulators), keep the seeded values and add a hidden debug button, or a long-press on the Steps card in debug builds, to add steps.
 

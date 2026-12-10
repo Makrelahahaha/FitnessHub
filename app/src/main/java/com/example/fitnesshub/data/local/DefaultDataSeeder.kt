@@ -4,8 +4,10 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Inserts a development user, settings, sample plans, workouts, and exercises
- * the first time the database is created.
+ * Inserts a development user, settings, sample plans, workouts, exercises and
+ * challenges the first time the database is created. Challenges are also
+ * seeded idempotently on every open, so databases created before the
+ * challenges existed still get them.
  */
 object DefaultDataSeeder : RoomDatabase.Callback() {
 
@@ -104,6 +106,45 @@ object DefaultDataSeeder : RoomDatabase.Callback() {
                     item.sets,
                     item.reps,
                     item.restTimeSeconds
+                )
+            )
+        }
+
+        SampleFitnessData.challenges.forEach { challenge ->
+            db.execSQL(
+                """
+                INSERT INTO challenges (
+                    id, title, description, reward_xp, target_value
+                ) VALUES (?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any?>(
+                    challenge.id,
+                    challenge.title,
+                    challenge.description,
+                    challenge.rewardXp,
+                    challenge.targetValue
+                )
+            )
+        }
+    }
+
+    override fun onOpen(db: SupportSQLiteDatabase) {
+        super.onOpen(db)
+        // Idempotent: installs whose database predates the challenges still
+        // get the seeded rows on the next open.
+        SampleFitnessData.challenges.forEach { challenge ->
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO challenges (
+                    id, title, description, reward_xp, target_value
+                ) VALUES (?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any?>(
+                    challenge.id,
+                    challenge.title,
+                    challenge.description,
+                    challenge.rewardXp,
+                    challenge.targetValue
                 )
             )
         }

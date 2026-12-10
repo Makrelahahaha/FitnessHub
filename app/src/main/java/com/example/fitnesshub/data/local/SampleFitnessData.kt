@@ -1,5 +1,6 @@
 package com.example.fitnesshub.data.local
 
+import com.example.fitnesshub.data.local.entity.Challenge
 import com.example.fitnesshub.data.local.entity.Exercise
 import com.example.fitnesshub.data.local.entity.Plan
 import com.example.fitnesshub.data.local.entity.Workout
@@ -7,6 +8,7 @@ import com.example.fitnesshub.data.local.entity.WorkoutExercise
 import com.example.fitnesshub.data.model.BodyPart
 import com.example.fitnesshub.data.model.Equipment
 import com.example.fitnesshub.data.model.WorkoutType
+import com.example.fitnesshub.domain.ChallengeIds
 
 object SampleFitnessData {
 
@@ -232,6 +234,37 @@ object SampleFitnessData {
             sets = 3,
             reps = 10,
             restTimeSeconds = 30
+        )
+    )
+
+    val challenges: List<Challenge> = listOf(
+        Challenge(
+            id = ChallengeIds.FIRST_WORKOUT,
+            title = "First workout",
+            description = "Complete your first workout",
+            rewardXp = 50,
+            targetValue = 1
+        ),
+        Challenge(
+            id = ChallengeIds.FIVE_WORKOUTS,
+            title = "Five workouts",
+            description = "Complete 5 workouts",
+            rewardXp = 150,
+            targetValue = 5
+        ),
+        Challenge(
+            id = ChallengeIds.KEEP_THE_STREAK,
+            title = "Keep the streak",
+            description = "Stay active 7 days in a row",
+            rewardXp = 250,
+            targetValue = 7
+        ),
+        Challenge(
+            id = ChallengeIds.HYDRATION_HERO,
+            title = "Hydration hero",
+            description = "Drink 2,500 ml of water in a single day",
+            rewardXp = 75,
+            targetValue = 2500
         )
     )
 }

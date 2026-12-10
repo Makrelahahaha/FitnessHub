@@ -31,8 +31,14 @@ import com.example.fitnesshub.data.model.WorkoutType
 import kotlinx.coroutines.flow.combine
 
 
+import com.example.fitnesshub.data.local.dao.ChallengeDao
 import com.example.fitnesshub.data.local.dao.ScheduledWorkoutDao
 import com.example.fitnesshub.data.local.dao.WorkoutHistoryDao
+import com.example.fitnesshub.data.local.entity.UserChallenge
+import com.example.fitnesshub.data.local.relation.ChallengeWithProgress
+import com.example.fitnesshub.data.repository.ProgressService
+import com.example.fitnesshub.domain.ActivityRules
+import com.example.fitnesshub.domain.DayCalculator
 
 import com.example.fitnesshub.data.local.entity.ScheduledWorkout
 
@@ -47,9 +53,13 @@ class TrainingRepository(
     private val exerciseDao: ExerciseDao,
     private val scheduledWorkoutDao: ScheduledWorkoutDao,
     private val workoutHistoryDao: WorkoutHistoryDao,
+    private val progressService: ProgressService,
     private val userId: String
 ) {
     fun observeAllWorkouts(): Flow<List<Workout>> = workoutDao.observeAll()
+
+    fun observeWorkoutHistory(): Flow<List<WorkoutHistory>> =
+        workoutHistoryDao.observeForUser(userId)
 
     fun observeWorkoutWithExercises(workoutId: String): Flow<WorkoutWithExercises?> =
         workoutDao.observeWithExercises(workoutId)
@@ -104,11 +114,20 @@ class TrainingRepository(
         scheduledWorkoutDao.delete(item)
     }
 
+    /**
+     * Logs a completed workout and applies the business rules (section 8):
+     * XP = round(minutes × 8), burned calories scale with the actual duration,
+     * and the user's total XP, streak and challenge progress are updated.
+     */
     suspend fun completeWorkout(
         workout: Workout,
         durationActual: Int? = workout.estimatedDuration,
-        caloriesBurned: Int? = workout.estimatedCalories,
-        xpEarned: Int = 50
+        caloriesBurned: Int? = ActivityRules.workoutCalories(
+            estimatedCalories = workout.estimatedCalories,
+            estimatedDuration = workout.estimatedDuration,
+            actualMinutes = durationActual
+        ),
+        xpEarned: Int = ActivityRules.workoutXp(durationActual)
     ) {
         workoutHistoryDao.upsert(
             WorkoutHistory(
@@ -120,6 +139,7 @@ class TrainingRepository(
                 xpEarned = xpEarned
             )
         )
+        progressService.awardXp(xpEarned)
     }
 }
 
@@ -182,7 +202,8 @@ class CalorieRepository(
 
 class WaterRepository(
     private val dao: WaterLogDao,
-    private val userId: String
+    private val userId: String,
+    private val progressService: ProgressService
 ) {
     fun observeRange(start: Long, end: Long): Flow<List<WaterLog>> =
         dao.observeForRange(userId, start, end)
@@ -190,7 +211,18 @@ class WaterRepository(
     fun observeTotalAmount(start: Long, end: Long): Flow<Int> =
         dao.observeAmountForRange(userId, start, end)
 
+    /**
+     * Logs water and applies the business rules (section 8): the first log of
+     * the day awards +50 XP; every log refreshes the streak and challenge
+     * progress, because water makes the day active.
+     */
     suspend fun addWater(amount: Int, loggedAt: Long = System.currentTimeMillis()) {
+        if (amount <= 0) return
+        val isFirstLogToday = dao.countInRange(
+            userId = userId,
+            start = DayCalculator.startOfDayMillis(loggedAt),
+            end = DayCalculator.endOfDayMillis(loggedAt)
+        ) == 0
         dao.upsert(
             WaterLog(
                 userId = userId,
@@ -198,10 +230,17 @@ class WaterRepository(
                 loggedAt = loggedAt
             )
         )
+        if (isFirstLogToday) {
+            progressService.awardXp(ActivityRules.XP_PER_FIRST_WATER_LOG)
+        } else {
+            progressService.refresh()
+        }
     }
 
+    /** Deleting a log can end an active day, so the streak is recomputed. */
     suspend fun deleteLog(log: WaterLog) {
         dao.delete(log)
+        progressService.refresh()
     }
 }
 
@@ -313,6 +352,29 @@ class PlanRepository(
     }
 }
 
+/**
+ * Read-side repository for the Challenges & Achievements screen: challenge
+ * progress plus the inputs the achievements are computed from (workout count,
+ * water logs, user streak and XP).
+ */
+class ChallengeRepository(
+    private val challengeDao: ChallengeDao,
+    private val workoutHistoryDao: WorkoutHistoryDao,
+    private val waterLogDao: WaterLogDao,
+    private val userDao: UserDao,
+    private val userId: String
+) {
+    fun observeChallenges(): Flow<List<ChallengeWithProgress>> =
+        challengeDao.observeForUser(userId)
+
+    fun observeWorkoutCount(): Flow<Int> =
+        workoutHistoryDao.observeCountForUser(userId)
+
+    fun observeWaterLogs(): Flow<List<WaterLog>> = waterLogDao.observeAll(userId)
+
+    fun observeUser(): Flow<User?> = userDao.observeUser(userId)
+}
+
 class AppContainer(context: Context) {
     private val database: FitnessHubDatabase = FitnessHubDatabase.getInstance(context)
 
@@ -330,9 +392,30 @@ class AppContainer(context: Context) {
         )
     }
 
+    val progressService: ProgressService by lazy {
+        ProgressService(
+            userDao = database.userDao(),
+            workoutHistoryDao = database.workoutHistoryDao(),
+            waterLogDao = database.waterLogDao(),
+            challengeDao = database.challengeDao(),
+            userId = DefaultUser.ID
+        )
+    }
+
     val waterRepository: WaterRepository by lazy {
         WaterRepository(
             dao = database.waterLogDao(),
+            userId = DefaultUser.ID,
+            progressService = progressService
+        )
+    }
+
+    val challengeRepository: ChallengeRepository by lazy {
+        ChallengeRepository(
+            challengeDao = database.challengeDao(),
+            workoutHistoryDao = database.workoutHistoryDao(),
+            waterLogDao = database.waterLogDao(),
+            userDao = database.userDao(),
             userId = DefaultUser.ID
         )
     }
@@ -359,10 +442,9 @@ class AppContainer(context: Context) {
             exerciseDao = database.exerciseDao(),
             scheduledWorkoutDao = database.scheduledWorkoutDao(),
             workoutHistoryDao = database.workoutHistoryDao(),
+            progressService = progressService,
             userId = DefaultUser.ID
         )
-
-
     }
 
 }

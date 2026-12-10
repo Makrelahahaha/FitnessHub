@@ -42,4 +42,10 @@ interface WorkoutHistoryDao {
 
     @Delete
     suspend fun delete(history: WorkoutHistory)
+
+    @Query("SELECT completed_at FROM workout_history WHERE user_id = :userId")
+    suspend fun getAllCompletedAt(userId: String): List<Long>
+
+    @Query("SELECT COUNT(*) FROM workout_history WHERE user_id = :userId")
+    suspend fun countForUser(userId: String): Int
 }

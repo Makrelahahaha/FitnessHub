@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.fitnesshub.data.local.entity.Workout
+import com.example.fitnesshub.domain.ActivityRules
 
 @Composable
 fun WorkoutDetailsScreen(
@@ -65,9 +66,12 @@ fun WorkoutDetailsScreen(
             }
 
             if (uiState.completedBannerVisible) {
+                val earnedXp = ActivityRules.workoutXp(
+                    uiState.workout?.estimatedDuration
+                )
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Workout logged to history (+50 XP)!",
+                        text = "Workout logged to history (+$earnedXp XP)!",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(16.dp)
