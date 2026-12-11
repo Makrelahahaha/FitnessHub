@@ -6,6 +6,8 @@ Poniżej opisano wszystkie funkcje dostępne w aplikacji, pogrupowane według g�
 
 Prototyp aplikacji w Figma: https://www.figma.com/community/file/1695394639922316740
 
+Opis ViewModeli (dokument do pobrania): [FitnessHub_view_models.docx](https://github.com/Makrelahahaha/FitnessHub/raw/screen_implementation/docs/FitnessHub_view_models.docx)
+
 ## Obszary aplikacji
 
 | Obszar | Ekrany |
