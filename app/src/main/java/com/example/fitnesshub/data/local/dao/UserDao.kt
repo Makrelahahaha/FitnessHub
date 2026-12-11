@@ -41,4 +41,7 @@ interface UserDao {
 
     @Query("UPDATE users SET total_xp = :totalXp WHERE id = :userId")
     suspend fun updateTotalXp(userId: String, totalXp: Int)
+
+    @Query("UPDATE users SET total_xp = total_xp + :delta WHERE id = :userId")
+    suspend fun addXp(userId: String, delta: Int)
 }

@@ -40,4 +40,19 @@ interface WaterLogDao {
 
     @Query("DELETE FROM water_logs WHERE user_id = :userId")
     suspend fun deleteForUser(userId: String)
+
+    @Query("SELECT * FROM water_logs WHERE user_id = :userId")
+    fun observeAll(userId: String): Flow<List<WaterLog>>
+
+    @Query("SELECT * FROM water_logs WHERE user_id = :userId")
+    suspend fun getAllLogs(userId: String): List<WaterLog>
+
+    @Query("SELECT logged_at FROM water_logs WHERE user_id = :userId")
+    suspend fun getAllLoggedAt(userId: String): List<Long>
+
+    @Query(
+        "SELECT COUNT(*) FROM water_logs " +
+            "WHERE user_id = :userId AND logged_at BETWEEN :start AND :end"
+    )
+    suspend fun countInRange(userId: String, start: Long, end: Long): Int
 }

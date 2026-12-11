@@ -30,6 +30,9 @@ fun AppNavHost(navController: NavHostController) {
     val currentDestination = backStackEntry?.destination
 
     Scaffold(
+        // The bottom bar is visible on every screen, including Settings and
+        // Personal data; the active tab is highlighted via the destination
+        // hierarchy (see AppBottomBar).
         bottomBar = {
             AppBottomBar(
                 currentDestination = currentDestination,
